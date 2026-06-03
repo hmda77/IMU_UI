@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <string.h>
+#include "touchscreen.h"
 #include "sram.h"
 #include "ili9341.h"
 #include "lvgl.h"
@@ -63,7 +64,7 @@ DMA_HandleTypeDef hdma_memtomem_dma2_stream0;
 SDRAM_HandleTypeDef hsdram1;
 
 /* USER CODE BEGIN PV */
-
+static uint8_t hour = 14, minute = 30, second = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -73,8 +74,8 @@ static void MX_DMA_Init(void);
 static void MX_CRC_Init(void);
 static void MX_FMC_Init(void);
 static void MX_I2C3_Init(void);
-static void MX_LTDC_Init(void);
 static void MX_SPI5_Init(void);
+static void MX_LTDC_Init(void);
 static void MX_TIM1_Init(void);
 static void MX_USART1_UART_Init(void);
 /* USER CODE BEGIN PFP */
@@ -82,7 +83,30 @@ static void MX_USART1_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-/* USER CODE BEGIN 0 */
+
+static void simulate_sensor_data(void)
+{
+    static uint32_t last_update = 0;
+    uint32_t now = HAL_GetTick();
+
+    if(now - last_update >= 500) {
+        last_update = now;
+
+        second++;
+        if(second >= 60) {
+            second = 0;
+            minute++;
+            if(minute >= 60) {
+                minute = 0;
+                hour++;
+                if(hour >= 24) hour = 0;
+            }
+        }
+
+//        hmi_update_sensor_data(&sensorData);
+        hmi_update_time(hour, minute, second);
+    }
+}
 
 volatile uint16_t * test_buffer = (volatile uint16_t *)SDRAM_BANK_ADDR;
 
@@ -90,13 +114,13 @@ static void Test_SDRAM(void)
 {
     /* 1. نوشتن الگو در SDRAM */
     for(uint32_t i = 0; i < 240 * 320; i++) {
-        test_buffer[i] = 0xF800;  /* قرمز */
+        test_buffer[i] = 0x0000;  /* قرمز */
     }
 
     /* 2. خواندن و بررسی */
     uint32_t errors = 0;
     for(uint32_t i = 0; i < 240 * 320; i++) {
-        if(test_buffer[i] != 0xF800) {
+        if(test_buffer[i] != 0x0000) {
             errors++;
         }
     }
@@ -163,7 +187,7 @@ int main(void)
   lvgl_driver_init(&hdma_memtomem_dma2_stream0);
 
 
-//  touchpad_init();
+  touchscreen_init(&hi2c3);
 
 
   hmi_styles_init();
@@ -183,6 +207,7 @@ int main(void)
     /* USER CODE BEGIN 3 */
 	HAL_Delay(3);
 	lv_task_handler();
+	simulate_sensor_data();
   }
   /* USER CODE END 3 */
 }
@@ -625,8 +650,8 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : B1_Pin MEMS_INT1_Pin MEMS_INT2_Pin TP_INT1_Pin */
-  GPIO_InitStruct.Pin = B1_Pin|MEMS_INT1_Pin|MEMS_INT2_Pin|TP_INT1_Pin;
+  /*Configure GPIO pins : B1_Pin MEMS_INT1_Pin MEMS_INT2_Pin */
+  GPIO_InitStruct.Pin = B1_Pin|MEMS_INT1_Pin|MEMS_INT2_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_EVT_RISING;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
@@ -677,12 +702,22 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;
   HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
 
+  /*Configure GPIO pin : TP_INT1_Pin */
+  GPIO_InitStruct.Pin = TP_INT1_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(TP_INT1_GPIO_Port, &GPIO_InitStruct);
+
   /*Configure GPIO pins : LD3_Pin LD4_Pin */
   GPIO_InitStruct.Pin = LD3_Pin|LD4_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOG, &GPIO_InitStruct);
+
+  /* EXTI interrupt init*/
+  HAL_NVIC_SetPriority(EXTI15_10_IRQn, 10, 0);
+  HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
 
