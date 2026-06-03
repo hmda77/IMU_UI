@@ -80,88 +80,6 @@ static void MX_USART1_UART_Init(void);
 /* USER CODE BEGIN 0 */
 /* USER CODE BEGIN 0 */
 
-/* ===== تعاریف پین‌ها ===== */
-#define LCD_CS_LOW()  HAL_GPIO_WritePin(CSX_GPIO_Port, CSX_Pin, GPIO_PIN_RESET)
-#define LCD_CS_HIGH() HAL_GPIO_WritePin(CSX_GPIO_Port, CSX_Pin, GPIO_PIN_SET)
-
-#define LCD_WR_LOW()  HAL_GPIO_WritePin(WRX_DCX_GPIO_Port, WRX_DCX_Pin, GPIO_PIN_RESET)
-#define LCD_WR_HIGH() HAL_GPIO_WritePin(WRX_DCX_GPIO_Port, WRX_DCX_Pin, GPIO_PIN_SET)
-
-#define LCD_RD_LOW()  HAL_GPIO_WritePin(RDX_GPIO_Port, RDX_Pin, GPIO_PIN_RESET)
-#define LCD_RD_HIGH() HAL_GPIO_WritePin(RDX_GPIO_Port, RDX_Pin, GPIO_PIN_SET)
-
-/* ===== تابع نوشتن دستور ===== */
-static void ILI9341_WriteCmd(uint8_t cmd)
-{
-    LCD_CS_LOW();
-    LCD_WR_LOW();      /* حالت دستور */
-    HAL_SPI_Transmit(&hspi5, &cmd, 1, HAL_MAX_DELAY);
-    LCD_WR_HIGH();
-    LCD_CS_HIGH();
-}
-
-/* ===== تابع نوشتن داده ===== */
-static void ILI9341_WriteData(uint8_t data)
-{
-    LCD_CS_LOW();
-    LCD_WR_HIGH();     /* حالت داده */
-    HAL_SPI_Transmit(&hspi5, &data, 1, HAL_MAX_DELAY);
-    LCD_CS_HIGH();
-}
-
-/* ===== تابع نوشتن دو بایت داده (برای RGB565) ===== */
-static void ILI9341_WriteData16(uint16_t data)
-{
-    uint8_t dataH = (data >> 8) & 0xFF;
-    uint8_t dataL = data & 0xFF;
-
-    LCD_CS_LOW();
-    LCD_WR_HIGH();
-    HAL_SPI_Transmit(&hspi5, &dataH, 1, HAL_MAX_DELAY);
-    HAL_SPI_Transmit(&hspi5, &dataL, 1, HAL_MAX_DELAY);
-    LCD_CS_HIGH();
-}
-
-/* ===== تنظیم پنجره (ناحیه نوشتن) ===== */
-static void ILI9341_SetWindow(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2)
-{
-    ILI9341_WriteCmd(0x2A);  /* ستون آدرس */
-    ILI9341_WriteData(x1 >> 8);
-    ILI9341_WriteData(x1 & 0xFF);
-    ILI9341_WriteData(x2 >> 8);
-    ILI9341_WriteData(x2 & 0xFF);
-
-    ILI9341_WriteCmd(0x2B);  /* ردیف آدرس */
-    ILI9341_WriteData(y1 >> 8);
-    ILI9341_WriteData(y1 & 0xFF);
-    ILI9341_WriteData(y2 >> 8);
-    ILI9341_WriteData(y2 & 0xFF);
-
-    ILI9341_WriteCmd(0x2C);  /* نوشتن حافظه */
-}
-
-/* ===== پر کردن کل صفحه با یک رنگ ===== */
-static void ILI9341_FillScreen(uint16_t color)
-{
-    ILI9341_SetWindow(0, 0, 239, 319);
-
-    for(uint32_t i = 0; i < 240 * 320; i++) {
-        ILI9341_WriteData16(color);
-    }
-}
-
-
-/* ===== پر کردن یک مستطیل با رنگ (با استفاده از LTDC) ===== */
-static void FillRect_LTDC(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t color)
-{
-    /* این تابع بعداً برای تست LTDC اضافه می‌شود */
-    /* فعلاً صفحه را از طریق SPI پر می‌کنیم */
-    ILI9341_SetWindow(x, y, x + w - 1, y + h - 1);
-    for(uint32_t i = 0; i < w * h; i++) {
-        ILI9341_WriteData16(color);
-    }
-}
-
 volatile uint16_t * test_buffer = (volatile uint16_t *)SDRAM_BANK_ADDR;
 
 static void Test_SDRAM(void)
@@ -224,15 +142,13 @@ int main(void)
   MX_CRC_Init();
   MX_FMC_Init();
   MX_I2C3_Init();
-  MX_LTDC_Init();
   MX_SPI5_Init();
+  MX_LTDC_Init();
   MX_TIM1_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
   /* USER CODE BEGIN 2 */
 
-  /* 1. روشن کردن صفحه (پین DISP) */
-  //(LCD_DISP_GPIO_Port, LCD_DISP_Pin, GPIO_PIN_SET);
   HAL_Delay(10);
 
 
@@ -419,7 +335,7 @@ static void MX_LTDC_Init(void)
   LTDC_LayerCfgTypeDef pLayerCfg = {0};
 
   /* USER CODE BEGIN LTDC_Init 1 */
-  ili9341_Init();
+  ili9341_Init(&hspi5);
   memset((void *)my_fb, 0x1234, 320 * 240);
   /* USER CODE END LTDC_Init 1 */
   hltdc.Instance = LTDC;
@@ -702,8 +618,15 @@ static void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOG, LD3_Pin|LD4_Pin, GPIO_PIN_RESET);
 
-  /*Configure GPIO pins : NCS_MEMS_SPI_Pin CSX_Pin OTG_FS_PSO_Pin */
-  GPIO_InitStruct.Pin = NCS_MEMS_SPI_Pin|CSX_Pin|OTG_FS_PSO_Pin;
+  /*Configure GPIO pin : NCS_MEMS_SPI_Pin */
+  GPIO_InitStruct.Pin = NCS_MEMS_SPI_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;
+  HAL_GPIO_Init(NCS_MEMS_SPI_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pins : CSX_Pin OTG_FS_PSO_Pin */
+  GPIO_InitStruct.Pin = CSX_Pin|OTG_FS_PSO_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
@@ -758,7 +681,7 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pin = RDX_Pin|WRX_DCX_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
-  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH;
   HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
 
   /*Configure GPIO pins : LD3_Pin LD4_Pin */

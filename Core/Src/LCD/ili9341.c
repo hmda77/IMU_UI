@@ -37,6 +37,7 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "ili9341.h"
+#include "lcd_io.h"
 
 /** @addtogroup BSP
   * @{
@@ -98,10 +99,10 @@
   * @param  None
   * @retval None
   */
-void ili9341_Init(void)
+void ili9341_Init(SPI_HandleTypeDef *hspi)
 {
   /* Initialize ILI9341 low level bus layer ----------------------------------*/
-  LCD_IO_Init();
+  LCD_IO_Init(hspi);
 
   /* Configure LCD */
   ili9341_WriteReg(0xCA);

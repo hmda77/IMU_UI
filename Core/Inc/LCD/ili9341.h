@@ -46,7 +46,7 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include <stdint.h>
-
+#include "main.h"
 /** @addtogroup BSP
   * @{
   */
@@ -204,7 +204,7 @@
 /** @defgroup ILI9341_Exported_Functions
   * @{
   */
-void     ili9341_Init(void);
+void 	 ili9341_Init(SPI_HandleTypeDef *hspi);
 uint16_t ili9341_ReadID(void);
 void     ili9341_WriteReg(uint8_t LCD_Reg);
 void     ili9341_WriteData(uint16_t RegValue);
@@ -212,12 +212,6 @@ uint32_t ili9341_ReadData(uint16_t RegValue, uint8_t ReadSize);
 void     ili9341_DisplayOn(void);
 void     ili9341_DisplayOff(void);
 
-/* LCD IO functions */
-void     LCD_IO_Init(void);
-void     LCD_IO_WriteData(uint16_t RegValue);
-void     LCD_IO_WriteReg(uint8_t Reg);
-uint32_t LCD_IO_ReadData(uint16_t RegValue, uint8_t ReadSize);
-void     LCD_Delay (uint32_t delay);
 
 #ifdef __cplusplus
 }
