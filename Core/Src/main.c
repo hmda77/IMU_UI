@@ -24,7 +24,11 @@
 #include <string.h>
 #include "sram.h"
 #include "ili9341.h"
+#include "lvgl.h"
 #include "lcd_dma.h"
+#include "lcd_port.h"
+#include "hmi_screens.h"
+#include "hmi_styles.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -147,15 +151,26 @@ int main(void)
   MX_TIM1_Init();
   MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
-  /* USER CODE BEGIN 2 */
 
   HAL_Delay(10);
 
-
   Test_SDRAM();
 
-  /* ===== تست LTDC ===== */
-  volatile uint16_t * fb = (volatile uint16_t *)0xD0000000;
+  lv_init();
+
+  DMA_InitCallBack(&hdma_memtomem_dma2_stream0);
+
+  lvgl_driver_init(&hdma_memtomem_dma2_stream0);
+
+
+//  touchpad_init();
+
+
+  hmi_styles_init();
+
+  /* ساخت صفحات HMI */
+  hmi_create_main_screen();
+  hmi_create_settings_screen();
 
   /* USER CODE END 2 */
 
@@ -166,30 +181,8 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	  HAL_Delay(1000);
-	  for(uint32_t i = 0; i < 240 * 320; i++) {
-		  fb[i] = 0x001F;
-	  }
-
-	  HAL_Delay(1000);
-	  for(uint32_t i = 0; i < 240 * 320; i++) {
-		  fb[i] = 0x07E0;
-	  }
-
-	  HAL_Delay(1000);
-	  for(uint32_t i = 0; i < 240 * 320; i++) {
-		  fb[i] = 0xFFE0;
-	  }
-
-	  HAL_Delay(1000);
-	  for(uint32_t i = 0; i < 240 * 320; i++) {
-		  fb[i] = 0xFFFF;
-	  }
-
-	  HAL_Delay(1000);
-	  for(uint32_t i = 0; i < 240 * 320; i++) {
-		  fb[i] = 0xF800;
-	  }
+	HAL_Delay(3);
+	lv_task_handler();
   }
   /* USER CODE END 3 */
 }

@@ -243,7 +243,14 @@ void Error_Handler(void);
 #define NBL1_GPIO_Port GPIOE
 
 /* USER CODE BEGIN Private defines */
-
+typedef struct {
+    float acc_x;
+    float acc_y;
+    float acc_z;
+    float gyro_x;
+    float gyro_y;
+    float gyro_z;
+} SensorData;
 /* USER CODE END Private defines */
 
 #ifdef __cplusplus
