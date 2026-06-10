@@ -29,4 +29,11 @@
 		<nature>org.eclipse.cdt.managedbuilder.core.managedBuildNature</nature>
 		<nature>org.eclipse.cdt.managedbuilder.core.ScannerConfigNature</nature>
 	</natures>
+	<linkedResources>
+		<link>
+			<name>Core/Src/ui</name>
+			<type>2</type>
+			<locationURI>PARENT-2-PROJECT_LOC/eez/ui_test/src/ui</locationURI>
+		</link>
+	</linkedResources>
 </projectDescription>

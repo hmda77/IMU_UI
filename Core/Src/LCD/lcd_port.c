@@ -43,6 +43,8 @@ void lvgl_driver_init(DMA_HandleTypeDef *han)
 	disp_drv.monitor_cb = monitor_cb;
 	disp_drv.hor_res = TFT_HOR_RES;
 	disp_drv.ver_res = TFT_VER_RES;
+	disp_drv.sw_rotate = 1;
+	disp_drv.rotated = LV_DISP_ROT_90;
 	lv_disp_drv_register(&disp_drv);
 }
 

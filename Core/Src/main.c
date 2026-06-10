@@ -18,18 +18,21 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "cmsis_os.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <string.h>
+#include <stdlib.h>
+#include <stdio.h>
 #include "touchscreen.h"
 #include "sram.h"
 #include "ili9341.h"
-#include "lvgl.h"
 #include "lcd_dma.h"
 #include "lcd_port.h"
-#include "hmi_screens.h"
-#include "hmi_styles.h"
+#include "ui.h"
+#include "ui_vars.h"
+#include "mpu6050.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -63,8 +66,42 @@ UART_HandleTypeDef huart1;
 DMA_HandleTypeDef hdma_memtomem_dma2_stream0;
 SDRAM_HandleTypeDef hsdram1;
 
+/* Definitions for defaultTask */
+osThreadId_t defaultTaskHandle;
+const osThreadAttr_t defaultTask_attributes = {
+  .name = "defaultTask",
+  .stack_size = 1024 * 4,
+  .priority = (osPriority_t) osPriorityNormal,
+};
+/* Definitions for updateLVGL */
+osThreadId_t updateLVGLHandle;
+const osThreadAttr_t updateLVGL_attributes = {
+  .name = "updateLVGL",
+  .stack_size = 1024 * 4,
+  .priority = (osPriority_t) osPriorityNormal,
+};
+/* Definitions for readIMU */
+osThreadId_t readIMUHandle;
+const osThreadAttr_t readIMU_attributes = {
+  .name = "readIMU",
+  .stack_size = 1024 * 4,
+  .priority = (osPriority_t) osPriorityBelowNormal7,
+};
+/* Definitions for I2C_Mutex */
+osMutexId_t I2C_MutexHandle;
+const osMutexAttr_t I2C_Mutex_attributes = {
+  .name = "I2C_Mutex"
+};
 /* USER CODE BEGIN PV */
-static uint8_t hour = 14, minute = 30, second = 0;
+
+typedef uint32_t TaskProfiler_t;
+static TaskProfiler_t uiTaskProfiler;
+static TaskProfiler_t imuTaskProfiler;
+MPU6050_Data_t imu_data;
+
+lv_chart_series_t *series_1, *series_2, *series_3;
+
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -78,35 +115,16 @@ static void MX_SPI5_Init(void);
 static void MX_LTDC_Init(void);
 static void MX_TIM1_Init(void);
 static void MX_USART1_UART_Init(void);
+void StartDefaultTask(void *argument);
+void lvgl_update_task(void *argument);
+void read_imu_task(void *argument);
+
 /* USER CODE BEGIN PFP */
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
-static void simulate_sensor_data(void)
-{
-    static uint32_t last_update = 0;
-    uint32_t now = HAL_GetTick();
-
-    if(now - last_update >= 500) {
-        last_update = now;
-
-        second++;
-        if(second >= 60) {
-            second = 0;
-            minute++;
-            if(minute >= 60) {
-                minute = 0;
-                hour++;
-                if(hour >= 24) hour = 0;
-            }
-        }
-
-//        hmi_update_sensor_data(&sensorData);
-        hmi_update_time(hour, minute, second);
-    }
-}
 
 volatile uint16_t * test_buffer = (volatile uint16_t *)SDRAM_BANK_ADDR;
 
@@ -135,6 +153,14 @@ static void Test_SDRAM(void)
     HAL_Delay(1000);
 }
 
+
+void update_charts(int new_value_1, int new_value_2, int new_value_3)
+{
+
+    lv_chart_set_next_value(objects.ui_plot, series_1, new_value_1);
+    lv_chart_set_next_value(objects.ui_plot, series_2, new_value_2);
+    lv_chart_set_next_value(objects.ui_plot, series_3, new_value_3);
+}
 /* USER CODE END 0 */
 
 /**
@@ -190,13 +216,71 @@ int main(void)
   touchscreen_init(&hi2c3);
 
 
-  hmi_styles_init();
+  ui_init();
 
-  /* ساخت صفحات HMI */
-  hmi_create_main_screen();
-  hmi_create_settings_screen();
+  set_var_ui_version("V1.1");
+
+  lv_chart_set_update_mode(objects.ui_plot, LV_CHART_UPDATE_MODE_SHIFT);
+
+  /* Set the number of points in the sliding window */
+  lv_chart_set_point_count(objects.ui_plot, 100);
+
+  /* Set the range (min/max) of your Y-axis data */
+  lv_chart_set_range(objects.ui_plot, LV_CHART_AXIS_PRIMARY_Y, -200, 200);
+
+  /* Optional: Set chart type to LINE for a traditional look */
+  lv_chart_set_type(objects.ui_plot, LV_CHART_TYPE_LINE);
+
+  series_1 = lv_chart_add_series(objects.ui_plot, lv_palette_main(LV_PALETTE_RED), LV_CHART_AXIS_PRIMARY_Y);
+  series_2 = lv_chart_add_series(objects.ui_plot, lv_palette_main(LV_PALETTE_GREEN), LV_CHART_AXIS_PRIMARY_Y);
+  series_3 = lv_chart_add_series(objects.ui_plot, lv_palette_main(LV_PALETTE_BLUE), LV_CHART_AXIS_PRIMARY_Y);
 
   /* USER CODE END 2 */
+
+  /* Init scheduler */
+  osKernelInitialize();
+  /* Create the mutex(es) */
+  /* creation of I2C_Mutex */
+  I2C_MutexHandle = osMutexNew(&I2C_Mutex_attributes);
+
+  /* USER CODE BEGIN RTOS_MUTEX */
+  /* add mutexes, ... */
+  /* USER CODE END RTOS_MUTEX */
+
+  /* USER CODE BEGIN RTOS_SEMAPHORES */
+  /* add semaphores, ... */
+  /* USER CODE END RTOS_SEMAPHORES */
+
+  /* USER CODE BEGIN RTOS_TIMERS */
+  /* start timers, add new ones, ... */
+  /* USER CODE END RTOS_TIMERS */
+
+  /* USER CODE BEGIN RTOS_QUEUES */
+  /* add queues, ... */
+  /* USER CODE END RTOS_QUEUES */
+
+  /* Create the thread(s) */
+  /* creation of defaultTask */
+  defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
+
+  /* creation of updateLVGL */
+  updateLVGLHandle = osThreadNew(lvgl_update_task, NULL, &updateLVGL_attributes);
+
+  /* creation of readIMU */
+  readIMUHandle = osThreadNew(read_imu_task, NULL, &readIMU_attributes);
+
+  /* USER CODE BEGIN RTOS_THREADS */
+  /* add threads, ... */
+  /* USER CODE END RTOS_THREADS */
+
+  /* USER CODE BEGIN RTOS_EVENTS */
+  /* add events, ... */
+  /* USER CODE END RTOS_EVENTS */
+
+  /* Start scheduler */
+  osKernelStart();
+
+  /* We should never get here as control is now taken by the scheduler */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
@@ -206,8 +290,6 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
 	HAL_Delay(3);
-	lv_task_handler();
-	simulate_sensor_data();
   }
   /* USER CODE END 3 */
 }
@@ -550,7 +632,7 @@ static void MX_DMA_Init(void)
 
   /* DMA interrupt init */
   /* DMA2_Stream0_IRQn interrupt configuration */
-  HAL_NVIC_SetPriority(DMA2_Stream0_IRQn, 0, 0);
+  HAL_NVIC_SetPriority(DMA2_Stream0_IRQn, 5, 0);
   HAL_NVIC_EnableIRQ(DMA2_Stream0_IRQn);
 
 }
@@ -726,7 +808,104 @@ static void MX_GPIO_Init(void)
 
 /* USER CODE BEGIN 4 */
 
+
+
 /* USER CODE END 4 */
+
+/* USER CODE BEGIN Header_StartDefaultTask */
+/**
+  * @brief  Function implementing the defaultTask thread.
+  * @param  argument: Not used
+  * @retval None
+  */
+/* USER CODE END Header_StartDefaultTask */
+void StartDefaultTask(void *argument)
+{
+  /* USER CODE BEGIN 5 */
+  /* Infinite loop */
+  for(;;)
+  {
+    osDelay(1);
+  }
+  /* USER CODE END 5 */
+}
+
+/* USER CODE BEGIN Header_lvgl_update_task */
+/**
+* @brief Function implementing the updateLVGL thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_lvgl_update_task */
+void lvgl_update_task(void *argument)
+{
+  /* USER CODE BEGIN lvgl_update_task */
+
+  /* Infinite loop */
+  for(;;)
+  {
+	uiTaskProfiler++;
+	if(osMutexAcquire(I2C_MutexHandle, osWaitForever) == osOK)
+	{
+		ui_tick();
+		lv_task_handler();
+		osMutexRelease(I2C_MutexHandle);
+	}
+    osDelay(1);
+  }
+  /* USER CODE END lvgl_update_task */
+}
+
+/* USER CODE BEGIN Header_read_imu_task */
+/**
+* @brief Function implementing the readIMU thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_read_imu_task */
+void read_imu_task(void *argument)
+{
+  /* USER CODE BEGIN read_imu_task */
+
+  /* Infinite loop */
+  MPU6050_Init(&hi2c3);
+  char buf[16];
+
+  for(;;)
+  {
+	imuTaskProfiler++;
+	if(osMutexAcquire(I2C_MutexHandle, osWaitForever) == osOK)
+	{
+		MPU6050_Read_Raw(&hi2c3);
+		MPU6050_Convert_To_Physical(&imu_data);
+		osMutexRelease(I2C_MutexHandle);
+
+		sprintf(buf, "%.2f", imu_data.gyro_x);
+		set_var_ui_x_gyro(buf);
+
+		sprintf(buf, "%.2f", imu_data.gyro_y);
+		set_var_ui_y_gyro(buf);
+
+		sprintf(buf, "%.2f", imu_data.gyro_z);
+		set_var_ui_z_gyro(buf);
+
+		sprintf(buf, "%.2f", imu_data.acc_x);
+		set_var_ui_x_acc(buf);
+
+		sprintf(buf, "%.2f", imu_data.acc_y);
+		set_var_ui_y_acc(buf);
+
+		sprintf(buf, "%.2f", imu_data.acc_z);
+		set_var_ui_z_acc(buf);
+
+	    update_charts((int16_t)(imu_data.acc_x *100), (int16_t)(imu_data.acc_y * 100), (int16_t)(imu_data.acc_z * 100));
+
+	}
+
+    osDelay(50);
+  }
+  /* USER CODE END read_imu_task */
+}
 
 /**
   * @brief  This function is executed in case of error occurrence.
