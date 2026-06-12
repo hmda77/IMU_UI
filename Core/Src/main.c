@@ -829,7 +829,7 @@ void read_imu_task(void *argument)
 
 	//Update UI Variables
 	set_imu_vars(&imu_data);
-    //update_charts((int16_t)(imu_data.acc_x *100), (int16_t)(imu_data.acc_y * 100), (int16_t)(imu_data.acc_z * 100));
+    update_charts((int16_t)(imu_data.acc_x *100), (int16_t)(imu_data.acc_y * 100), (int16_t)(imu_data.acc_z * 100));
 
 
     osDelay(100);
