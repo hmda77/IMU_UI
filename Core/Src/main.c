@@ -25,14 +25,15 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
-#include "touchscreen.h"
 #include "sram.h"
 #include "ili9341.h"
 #include "lcd_dma.h"
 #include "lcd_port.h"
+#include "touchscreen.h"
+#include "mpu6050.h"
 #include "ui.h"
 #include "ui_vars.h"
-#include "mpu6050.h"
+#include "ui_updates.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -85,7 +86,7 @@ osThreadId_t readIMUHandle;
 const osThreadAttr_t readIMU_attributes = {
   .name = "readIMU",
   .stack_size = 1024 * 4,
-  .priority = (osPriority_t) osPriorityBelowNormal7,
+  .priority = (osPriority_t) osPriorityNormal1,
 };
 /* Definitions for I2C_Mutex */
 osMutexId_t I2C_MutexHandle;
@@ -94,13 +95,10 @@ const osMutexAttr_t I2C_Mutex_attributes = {
 };
 /* USER CODE BEGIN PV */
 
-typedef uint32_t TaskProfiler_t;
+
 static TaskProfiler_t uiTaskProfiler;
 static TaskProfiler_t imuTaskProfiler;
 MPU6050_Data_t imu_data;
-
-lv_chart_series_t *series_1, *series_2, *series_3;
-
 
 /* USER CODE END PV */
 
@@ -126,41 +124,6 @@ void read_imu_task(void *argument);
 /* USER CODE BEGIN 0 */
 
 
-volatile uint16_t * test_buffer = (volatile uint16_t *)SDRAM_BANK_ADDR;
-
-static void Test_SDRAM(void)
-{
-    /* 1. نوشتن الگو در SDRAM */
-    for(uint32_t i = 0; i < 240 * 320; i++) {
-        test_buffer[i] = 0x0000;  /* قرمز */
-    }
-
-    /* 2. خواندن و بررسی */
-    uint32_t errors = 0;
-    for(uint32_t i = 0; i < 240 * 320; i++) {
-        if(test_buffer[i] != 0x0000) {
-            errors++;
-        }
-    }
-
-    if(errors == 0) {
-        /* SDRAM سالم است */
-        HAL_GPIO_WritePin(LD3_GPIO_Port, LD3_Pin, GPIO_PIN_SET);
-    } else {
-        /* SDRAM مشکل دارد */
-        HAL_GPIO_WritePin(LD4_GPIO_Port, LD4_Pin, GPIO_PIN_SET);
-    }
-    HAL_Delay(1000);
-}
-
-
-void update_charts(int new_value_1, int new_value_2, int new_value_3)
-{
-
-    lv_chart_set_next_value(objects.ui_plot, series_1, new_value_1);
-    lv_chart_set_next_value(objects.ui_plot, series_2, new_value_2);
-    lv_chart_set_next_value(objects.ui_plot, series_3, new_value_3);
-}
 /* USER CODE END 0 */
 
 /**
@@ -212,28 +175,11 @@ int main(void)
 
   lvgl_driver_init(&hdma_memtomem_dma2_stream0);
 
-
   touchscreen_init(&hi2c3);
-
 
   ui_init();
 
   set_var_ui_version("V1.1");
-
-  lv_chart_set_update_mode(objects.ui_plot, LV_CHART_UPDATE_MODE_SHIFT);
-
-  /* Set the number of points in the sliding window */
-  lv_chart_set_point_count(objects.ui_plot, 100);
-
-  /* Set the range (min/max) of your Y-axis data */
-  lv_chart_set_range(objects.ui_plot, LV_CHART_AXIS_PRIMARY_Y, -200, 200);
-
-  /* Optional: Set chart type to LINE for a traditional look */
-  lv_chart_set_type(objects.ui_plot, LV_CHART_TYPE_LINE);
-
-  series_1 = lv_chart_add_series(objects.ui_plot, lv_palette_main(LV_PALETTE_RED), LV_CHART_AXIS_PRIMARY_Y);
-  series_2 = lv_chart_add_series(objects.ui_plot, lv_palette_main(LV_PALETTE_GREEN), LV_CHART_AXIS_PRIMARY_Y);
-  series_3 = lv_chart_add_series(objects.ui_plot, lv_palette_main(LV_PALETTE_BLUE), LV_CHART_AXIS_PRIMARY_Y);
 
   /* USER CODE END 2 */
 
@@ -851,7 +797,7 @@ void lvgl_update_task(void *argument)
 		lv_task_handler();
 		osMutexRelease(I2C_MutexHandle);
 	}
-    osDelay(1);
+    osDelay(3);
   }
   /* USER CODE END lvgl_update_task */
 }
@@ -869,40 +815,24 @@ void read_imu_task(void *argument)
 
   /* Infinite loop */
   MPU6050_Init(&hi2c3);
-  char buf[16];
 
   for(;;)
   {
 	imuTaskProfiler++;
 	if(osMutexAcquire(I2C_MutexHandle, osWaitForever) == osOK)
 	{
+		// Read IMU Data
 		MPU6050_Read_Raw(&hi2c3);
 		MPU6050_Convert_To_Physical(&imu_data);
 		osMutexRelease(I2C_MutexHandle);
-
-		sprintf(buf, "%.2f", imu_data.gyro_x);
-		set_var_ui_x_gyro(buf);
-
-		sprintf(buf, "%.2f", imu_data.gyro_y);
-		set_var_ui_y_gyro(buf);
-
-		sprintf(buf, "%.2f", imu_data.gyro_z);
-		set_var_ui_z_gyro(buf);
-
-		sprintf(buf, "%.2f", imu_data.acc_x);
-		set_var_ui_x_acc(buf);
-
-		sprintf(buf, "%.2f", imu_data.acc_y);
-		set_var_ui_y_acc(buf);
-
-		sprintf(buf, "%.2f", imu_data.acc_z);
-		set_var_ui_z_acc(buf);
-
-	    update_charts((int16_t)(imu_data.acc_x *100), (int16_t)(imu_data.acc_y * 100), (int16_t)(imu_data.acc_z * 100));
-
 	}
 
-    osDelay(50);
+	//Update UI Variables
+	set_imu_vars(&imu_data);
+    //update_charts((int16_t)(imu_data.acc_x *100), (int16_t)(imu_data.acc_y * 100), (int16_t)(imu_data.acc_z * 100));
+
+
+    osDelay(100);
   }
   /* USER CODE END read_imu_task */
 }

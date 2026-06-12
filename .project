@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <projectDescription>
-	<name>Ajibe</name>
+	<name>IMU_UI</name>
 	<comment></comment>
 	<projects>
 	</projects>
@@ -29,11 +29,10 @@
 		<nature>org.eclipse.cdt.managedbuilder.core.managedBuildNature</nature>
 		<nature>org.eclipse.cdt.managedbuilder.core.ScannerConfigNature</nature>
 	</natures>
-	<linkedResources>
-		<link>
-			<name>Core/Src/ui</name>
-			<type>2</type>
-			<locationURI>PARENT-2-PROJECT_LOC/eez/ui_test/src/ui</locationURI>
-		</link>
-	</linkedResources>
+	<variableList>
+		<variable>
+			<name>copy_PARENT</name>
+			<value>$%7BPARENT-3-PROJECT_LOC%7D/Desktop</value>
+		</variable>
+	</variableList>
 </projectDescription>

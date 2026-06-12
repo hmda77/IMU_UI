@@ -26,5 +26,6 @@
 #define SDRAM_MODEREG_WRITEBURST_MODE_SINGLE     ((uint16_t)0x0200)
 
 void SDRAM_InitSequence(SDRAM_HandleTypeDef* hsdram);
+void Test_SDRAM(void);
 
 #endif /* INC_SRAM_H_ */
